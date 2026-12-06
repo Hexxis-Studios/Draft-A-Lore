@@ -993,7 +993,7 @@ DAL.renderSettings = function(){
   // Version + credit. This attribution is required by the project license
   // (see LICENSE.md, Supplemental Term S3) and must stay visible in forks.
   html += '<div style="text-align:center;font-size:var(--ts-xs);color:var(--c-text-faint);padding:16px;line-height:1.7">'+
-    'Draft A Lore v1.0.0<br>'+
+    'Draft A Lore v1.0.1<br>'+
     'Drafted By Hexxis Studios (Daymien Vanhorn)<br>'+
     '<a href="mailto:contact.draft-a-lore@proton.me" style="color:var(--c-text-faint)">'+DAL.uiLabel('supportEmail','Contact support')+'</a><br>'+
     ("<a href=\"https://github.com/Hexxis-Studios/Draft-A-Lore\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--c-text-faint)\">"+DAL.uiLabel("ui_Draft_A_Lore_on_GitHub_a4b111b","Draft A Lore on GitHub")+"</a><br>")+

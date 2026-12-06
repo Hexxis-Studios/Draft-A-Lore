@@ -27,7 +27,7 @@ DAL.renderStoryGraph = function(proj){
   var adv = DAL.ensureAdventure(proj);
   if(!adv.nodes) adv.nodes = [];
 
-  var html = '<div class="canvas-toolbar">'+
+  var html = '<div class="canvas-toolbar">'+(DAL.projectGuideButton?DAL.projectGuideButton('rpg'):'')+
     '<button class="tb-btn" data-action="sg-add-node" title="Add scene" aria-label="Add scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>'+
     ("<button class=\"tb-btn\" data-action=\"sg-connect\" title=\""+DAL.uiLabel("ui_Connect_scenes_3c4adf4","Connect scenes")+"\" aria-label=\""+DAL.uiLabel("ui_Connect_scenes_3c4adf4","Connect scenes")+"\" ")+(DAL.connectMode?'style="background:var(--c-accent-soft);color:var(--c-accent)" aria-pressed="true"':'aria-pressed="false"')+'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>'+
     '<button class="tb-btn" data-action="sg-delete-sel" title="Delete selected scene" aria-label="Delete selected scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg></button>'+

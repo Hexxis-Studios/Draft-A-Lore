@@ -12,7 +12,7 @@ DAL.renderWorkspace = function(proj){
   var daily = DAL.getDailyWordCount(proj.id);
   function menuText(key,fallback){return DAL.escapeHtml(DAL.i18n?DAL.i18n.text(key,fallback):fallback);}
 
-  var html = '<div class="workspace'+(DAL.projectSidebarOpen?' project-nav-open':'')+'">';
+  var html = '<div class="workspace'+(DAL.currentTool==='manuscript'?' manuscript-workspace':'')+(DAL.projectSidebarOpen?' project-nav-open':'')+'">';
   html += '<aside class="workspace-sidebar" id="wsSidebar">';
 
   html += ("<div class=\"workspace-nav-home\"><button class=\"btn sm\" data-action=\"nav-projects\">"+DAL.uiLabel("ui__All_projects_027351d","← All projects")+"</button></div>");
@@ -77,7 +77,7 @@ DAL.renderWorkspace = function(proj){
         '<button class="menu-trigger" data-action="open-menu" data-menu="view" aria-haspopup="menu" aria-expanded="false">'+menuText('menuView','View')+'<span class="menu-caret">▾</span></button>'+
         '<button class="menu-trigger" data-action="open-menu" data-menu="tools" aria-haspopup="menu" aria-expanded="false">'+menuText('menuTools','Tools')+'<span class="menu-caret">▾</span></button>'+
       '</div>'+
-      ("<div class=\"save-status\" title=\""+DAL.uiLabel("ui_Saved_on_this_device_ade5400","Saved on this device")+"\"><div class=\"save-dot\"></div><span>"+DAL.uiLabel("ui_Saved_b5c120b","Saved")+"</span></div>")+
+      ("<div class=\"save-status\" role=\"status\" aria-live=\"polite\" title=\""+DAL.uiLabel("ui_Saved_on_this_device_ade5400","Saved on this device")+"\"><div class=\"save-dot\"></div><span>"+DAL.uiLabel("ui_Saved_b5c120b","Saved")+"</span></div>")+
     '</div>'+
     '<div class="workspace-project-row">'+
       ("<input class=\"form-input project-name-input\" id=\"projNameInput\" aria-label=\""+DAL.uiLabel("ui_Project_name_2549819","Project name")+"\" value=\"")+DAL.escapeHtml(proj.name)+'">'+
@@ -146,6 +146,50 @@ DAL.renderStoryTool = function(proj, tool){
     default: return DAL.renderOverview(proj);
   }
 };
+DAL.projectGuideButton = function(kind){
+  var label=kind==='rpg'?DAL.uiLabel('guideRpg','RPG walkthrough'):DAL.uiLabel('guideNovel','Novel walkthrough');
+  return '<button type="button" class="btn sm project-guide-button" data-action="project-guide" data-guide="'+kind+'">'+label+'</button>';
+};
+
+if(DAL.registerActionHandler)DAL.registerActionHandler(function(action,el){
+  if(action!=='project-guide' && action!=='project-guide-open')return false;
+  var proj=DAL.state.projects[DAL.currentProjectId];
+  if(!proj)return true;
+  if(action==='project-guide-open'){
+    var tool=el.getAttribute('data-tool');
+    var allowed=['manuscript','characters','storygraph','playtest'];
+    if(!allowed.includes(tool))return true;
+    if(tool!==DAL.currentTool){
+      DAL.closeModal();
+      DAL.currentTool=tool;
+      DAL.projectSidebarOpen=false;
+      DAL.render();
+      var target=document.querySelector(
+        {manuscript:proj.chapters.length?'#editorContent':'[data-action="toggle-chapters"]',
+         characters:'[data-action="add-character"]',storygraph:'[data-action="sg-add-node"]',
+         playtest:'#wsMain'}[tool]);
+      if(target && tool!=='manuscript') target.focus({preventScroll:true});
+    }else DAL.closeModal();
+    return true;
+  }
+  var rpg=el.getAttribute('data-guide')==='rpg';
+  var steps=rpg?[
+    ['guideCreateScenes','In Story Graph, tap Add scene twice. Write what happens in each scene. Edit the second scene and mark it as an ending.','storygraph','tool_storygraph','Story Graph'],
+    ['guideConnectScenes','Choose Connect scenes, then select the first scene and the ending. The link becomes a choice you can rename in the scene editor.','storygraph','tool_storygraph','Story Graph'],
+    ['guideTryChoice','Open Playthrough. Follow the new choice and check that it reaches the ending.','playtest','tool_playtest','Playthrough']
+  ]:[
+    ['guideWriteChapter','Open Manuscript. Use Chapters → Add chapter, then write a few lines of your own.','manuscript','tool_manuscript','Manuscript'],
+    ['guideCreateCharacter','Open Characters and add someone from your chapter. Give them a name you will recognize.','characters','tool_characters','Characters'],
+    ['guideLinkCharacter','Return to Manuscript, select the name in your text and use Add Link in the formatting bar. Choose that character under Draft A Lore record.','manuscript','tool_manuscript','Manuscript']
+  ];
+  var body='<ol class="project-guide-list">'+steps.map(function(step){
+    return '<li><div>'+DAL.uiLabel(step[0],step[1])+'</div><button type="button" class="btn sm" data-action="project-guide-open" data-tool="'+step[2]+'">'+DAL.uiLabel(step[3],step[4])+'</button></li>';
+  }).join('')+'</ol>';
+  var title=rpg?['guideRpg','RPG walkthrough']:['guideNovel','Novel walkthrough'];
+  DAL.modal(DAL.i18n?DAL.i18n.text(title[0],title[1]):title[1],body);
+  return true;
+});
+
 DAL.renderOverview = function(proj){
   var wc = DAL.getProjectWordCount(proj);
   var now = Date.now();
@@ -160,6 +204,8 @@ DAL.renderOverview = function(proj){
   var html = '<div class="u-measure-mid">';
   html += '<div class="section-header"><div class="section-title">'+DAL.escapeHtml(proj.name)+'</div><span class="badge accent">'+proj.type+'</span></div>';
 
+  html += DAL.projectGuideButton('novel');
+  if(proj.type==='dual') html += DAL.projectGuideButton('rpg');
   html += '<div class="card-grid ws-stat-grid">'+
     '<div class="card" style="text-align:center"><div style="font-size:var(--ts-lg);font-weight:700;color:var(--c-accent)">'+(proj.chapters||[]).length+("</div><div style=\"font-size:var(--ts-xs);color:var(--c-text-muted)\">"+DAL.uiLabel("reportChapters","Chapters")+"</div></div>")+
     '<div class="card" style="text-align:center"><div style="font-size:var(--ts-lg);font-weight:700;color:var(--c-accent)">'+(proj.characters||[]).length+("</div><div style=\"font-size:var(--ts-xs);color:var(--c-text-muted)\">"+DAL.uiLabel("worldSection_characters","Characters")+"</div></div>")+
@@ -242,6 +288,11 @@ DAL.renderManuscript = function(proj){
   html += '<p class="editor-scroll-hint">'+text('formattingSwipeHelp','Swipe the formatting bar for more tools →')+'</p>';
   html += '<div class="editor-toolbar" id="editorToolbar" role="group" aria-label="'+text('manuscriptFormattingTools','Manuscript formatting tools')+'">';
   html += '<button class="tb-btn chapter-menu-button" data-action="toggle-chapters" aria-label="'+text(DAL.chapterSidebarOpen?'closeChapters':'openChapters',DAL.chapterSidebarOpen?'Close chapters':'Open chapters')+'" aria-controls="chapterSidebar" aria-expanded="'+String(!!DAL.chapterSidebarOpen)+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><path d="M4 5h16M4 12h16M4 19h16"/></svg></button>';
+  var commonFormats = ['bold','italic','underline'];
+  commonFormats.forEach(function(command){
+    var name=command.charAt(0).toUpperCase()+command.slice(1);
+    html+='<button class="tb-btn phone-format" data-action="format-cmd" data-cmd="'+command+'" aria-label="'+text('format_'+command,name)+'"><'+command[0]+'>'+command[0].toUpperCase()+'</'+command[0]+'></button>';
+  });
   html += '<select aria-label="'+text('paragraphStyle','Paragraph style')+'" title="'+text('paragraphStyle','Paragraph style')+'" data-action="format-block"><option value="p">'+text('bodyText','Body Text')+'</option><option value="h1">'+text('heading1','Heading 1')+'</option><option value="h2">'+text('heading2','Heading 2')+'</option><option value="h3">'+text('subheading','Subheading')+'</option></select>';
   var fonts = DAL.getFontList();
   html += '<select class="tb-select" aria-label="'+text('fontFamily','Font family')+'" title="'+text('fontFamily','Font family')+'" data-action="font-family">';
@@ -257,7 +308,7 @@ DAL.renderManuscript = function(proj){
     ['underline',("<u>"+DAL.uiLabel("ui_U_a25513c","U")+"</u>"),'Underline'],
     ['strikeThrough',("<s>"+DAL.uiLabel("ui_S_8de0b3c","S")+"</s>"),'Strikethrough']
   ];
-  fmtBtns.forEach(function(b){ html += '<button class="tb-btn" title="'+text('format_'+b[0],b[2])+'" aria-label="'+text('format_'+b[0],b[2])+'" data-action="format-cmd" data-cmd="'+b[0]+'">'+b[1]+'</button>'; });
+  fmtBtns.forEach(function(b){ html += '<button class="tb-btn'+(commonFormats.includes(b[0])?' desktop-format':'')+'" title="'+text('format_'+b[0],b[2])+'" aria-label="'+text('format_'+b[0],b[2])+'" data-action="format-cmd" data-cmd="'+b[0]+'">'+b[1]+'</button>'; });
   html += '<span class="tb-sep"></span>';
   html += '<input type="color" aria-label="'+text('textColor','Text color')+'" title="'+text('textColor','Text color')+'" data-action="text-color" style="width:24px;height:24px;border:none;cursor:pointer">';
   html += '<span class="tb-sep"></span>';
@@ -272,6 +323,7 @@ DAL.renderManuscript = function(proj){
   html += '<button class="tb-btn" aria-label="'+text('copyChapter','Copy chapter')+'" title="'+text('copyChapter','Copy chapter')+'" data-action="copy-chapter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>';
   html += '<button class="tb-btn" aria-label="'+text('exportChapter','Export chapter')+'" title="'+text('exportChapter','Export chapter')+'" data-action="export-chapter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><path d="M12 3v12 M7 8l5-5 5 5 M5 21h14"/></svg></button>';
   html += '<button class="tb-btn" aria-label="'+text('toggleFullscreen','Toggle fullscreen')+'" title="'+text('toggleFullscreen','Toggle fullscreen')+'" data-action="fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="icon-sm"><path d="M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>';
+  if(DAL.projectGuideButton)html += DAL.projectGuideButton('novel');
   if(DAL.renderAdvancedWriterToolbar) html += DAL.renderAdvancedWriterToolbar();
   html += '</div>'; // end toolbar
   if(DAL.renderLiveContinuityBar) html += DAL.renderLiveContinuityBar(proj,currentCh);
@@ -299,6 +351,7 @@ DAL.renderManuscript = function(proj){
 
   html += '<div class="editor-surface"><div class="content-editable'+(currentCh?'':' is-disabled')+'" id="editorContent" contenteditable="'+(currentCh?'true':'false')+'" spellcheck="true" lang="'+DAL.escapeHtml(proj.language||'en')+'" role="textbox" aria-multiline="true" aria-label="'+(currentCh?text('chapterManuscriptEditor','Chapter manuscript editor'):text('emptyManuscriptEditor','Manuscript editor — add a chapter to begin'))+'"'+(currentCh?'':' aria-disabled="true"')+' data-placeholder="'+(currentCh?text('startWriting','Start writing...'):text('addChapterToWrite','Add a chapter to start writing'))+'" data-cid="'+(currentCh?DAL.escapeHtml(currentCh.id):'')+'">'+(currentCh?currentCh.contentHTML:'')+'</div></div>';
 
+  html += '<div class="phone-save-status save-status" role="status" aria-live="polite"><i class="save-dot" aria-hidden="true"></i><span></span></div>';
   var editorWC = currentCh ? DAL.chapterWordCount(currentCh) : 0;
   html += '<div class="editor-footer"><span>'+DAL.escapeHtml(DAL.formatWordCount(editorWC))+'</span><span id="selectionStats"></span><span>'+(currentCh?text('editedAt','Edited '+DAL.formatDate(currentCh.updatedAt),{date:DAL.formatDate(currentCh.updatedAt)}):'')+'</span></div>';
 
@@ -311,14 +364,13 @@ DAL.afterStoryRender = function(proj){
   var editor = document.getElementById('editorContent');
   if(editor){
     DAL.applyWritingDirection(editor);
-    var saveTimer = null;
     editor.addEventListener('input', function(){
       var ch = proj.chapters.find(function(c){ return c.id === DAL.selectedChapterId; });
       if(ch){
         ch.contentHTML = editor.innerHTML;
         ch.updatedAt = Date.now();
         proj.updatedAt = Date.now();
-        if(saveTimer) clearTimeout(saveTimer);
+
         // Manuscript typing is the one place autosave-off actually matters: with
         // it off we don't want every keystroke hitting storage, so just mark the
         // status dot dirty and wait for an explicit Save. Everywhere else in the
@@ -327,11 +379,7 @@ DAL.afterStoryRender = function(proj){
         if(DAL.state.autosave === false){
           DAL.setSaveStatus('unsaved');
         } else {
-          saveTimer = setTimeout(function(){
-            saveTimer=null;
-            if(DAL.state.autosave===false){DAL.setSaveStatus('unsaved');return;}
-            DAL.saveState();
-          }, 450);
+          DAL.saveState(false, true);
         }
         var wc = DAL.countManuscriptWords(editor);DAL.cacheChapterWordCount(ch,wc);
         var footer = editor.parentElement.parentElement.querySelector('.editor-footer span');
@@ -2211,6 +2259,14 @@ DAL.openProjectSearchResult = function(result){
   DAL.render();
 };
 DAL.chapterSearchModel = function(ch){var holder=document.createElement('div');holder.innerHTML=ch.contentHTML||'';return DAL.manuscriptTextModel(holder);};
+DAL._chapterSearchText = new WeakMap();
+DAL.chapterSearchText = function(ch){
+  var html=ch.contentHTML||'', cached=DAL._chapterSearchText.get(ch);
+  if(cached && cached.html===html) return cached.text;
+  var text=DAL.chapterSearchModel(ch).text;
+  DAL._chapterSearchText.set(ch,{html:html,text:text});
+  return text;
+};
 DAL.findTextMatches = function(text, opts){
   var query=String(opts.query||''),out=[];if(!query)return out;
   var re=new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),opts.caseSensitive?'gu':'giu'),m;
@@ -2225,7 +2281,7 @@ DAL.findMatches = function(proj, opts){
   var out=[];if(!proj||!opts.query)return out;
   (proj.chapters||[]).forEach(function(ch){
     if(opts.scope==='chapter' && ch.id!==DAL.selectedChapterId) return;
-    var text=DAL.chapterSearchModel(ch).text;
+    var text=DAL.chapterSearchText(ch);
     DAL.findTextMatches(text,opts).forEach(function(m){out.push({projectId:proj.id,cid:ch.id,title:ch.title,index:m.index,length:m.length,text:text,query:opts.query,caseSensitive:!!opts.caseSensitive,wholeWord:!!opts.wholeWord});});
   });
   return out;

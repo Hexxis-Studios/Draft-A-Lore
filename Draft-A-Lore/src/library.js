@@ -437,6 +437,7 @@
     proj.folderHandle = undefined;
     delete proj.folderHandle;
     proj.linkedFolderName=null;
+    proj.sync={mode:'backup',lastRemoteUpdatedAt:0,lastLocalUpdatedAt:0};
     if(!proj.name) proj.name = 'Imported Project';
     DAL.ensureAssets(proj);
     if(!staged)DAL.publishImportedProject(proj);

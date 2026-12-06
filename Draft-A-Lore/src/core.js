@@ -285,6 +285,9 @@ DAL.normalizeProject = function(project, sanitize){
   p.encyclopedia.auto=p.encyclopedia.auto!==false;
   p.encyclopedia.candidates=Array.isArray(p.encyclopedia.candidates)?p.encyclopedia.candidates.filter(function(item){return item&&typeof item==='object'&&!Array.isArray(item);}):[];
   if(!p.sync||typeof p.sync!=='object'||Array.isArray(p.sync))p.sync={mode:'backup',lastRemoteUpdatedAt:0,lastLocalUpdatedAt:0};
+  ['lastFolderBackupAt','lastGoogleBackupAt','lastZipBackupAt'].forEach(function(key){
+    p.sync[key]=Math.max(0,Math.min(Date.now(),Number(p.sync[key])||0));
+  });
   p.sync.mode=p.sync.mode==='shared'?'shared':'backup';p.sync.lastRemoteUpdatedAt=Number(p.sync.lastRemoteUpdatedAt)||0;p.sync.lastLocalUpdatedAt=Number(p.sync.lastLocalUpdatedAt)||0;
   if(p.adventure && typeof p.adventure === 'object'){
     ['stats','traits','items','nodes'].forEach(function(key){
@@ -834,7 +837,7 @@ DAL.loadState = function(){
   });
 };
 
-DAL.saveState = function(immediate){
+DAL.saveState = function(immediate, manuscriptInput){
   if(immediate){
     if(DAL._saveTimer){clearTimeout(DAL._saveTimer);DAL._saveTimer=null;}
     return DAL._doSave();
@@ -842,8 +845,9 @@ DAL.saveState = function(immediate){
   if(DAL._saveTimer) clearTimeout(DAL._saveTimer);
   DAL.setSaveStatus('saving');
   DAL._saveTimer = setTimeout(function(){
-    DAL._doSave();
     DAL._saveTimer = null;
+    if(manuscriptInput && DAL.state.autosave===false){ DAL.setSaveStatus('unsaved'); return; }
+    DAL._doSave();
   }, 450);
 };
 
@@ -870,7 +874,7 @@ DAL._doSave = function(){
       toSave.projects[pid].historyIndex = -1;
     }
     var jsonStr = JSON.stringify(toSave);
-    var savedAt = Date.now();
+    var savedAt = Date.now(), statusAtStart = DAL._saveStatusRevision;
     DAL.storageHealth.bytes = new Blob([jsonStr]).size;
     var localOk = DAL._storage.setItem('draftALore', jsonStr);
     if(localOk) DAL._storage.setItem('draftALoreSavedAt', String(savedAt));
@@ -880,13 +884,14 @@ DAL._doSave = function(){
       DAL.storageHealth.mode = 'indexedDB';
       DAL.storageHealth.lastSavedAt = savedAt;
       DAL.storageHealth.lastError = '';
-      DAL.setSaveStatus('saved');
+      if(DAL._saveStatusRevision===statusAtStart)DAL.setSaveStatus('saved');
       DAL.queueFolderSync();
       return true;
     }).catch(function(dbError){
       if(localOk){
         DAL.storageHealth.persistent = true; DAL.storageHealth.mode = 'localStorage'; DAL.storageHealth.lastSavedAt = savedAt;
-        DAL.setSaveStatus('saved'); DAL.queueFolderSync(); return true;
+        if(DAL._saveStatusRevision===statusAtStart)DAL.setSaveStatus('saved');
+        DAL.queueFolderSync(); return true;
       }
       DAL.storageHealth.persistent = false; DAL.storageHealth.mode = 'memory';
       DAL.storageHealth.lastError = dbError && dbError.message ? dbError.message : DAL.storageHealth.lastError;
@@ -905,6 +910,12 @@ DAL._doSave = function(){
 /* Drives every save indicator on screen, not just the one in the global top
    bar — the mobile workspace header carries its own copy. */
 DAL.setSaveStatus = function(status){
+  if(status==='saving'||status==='unsaved')DAL._saveStatusRevision=(DAL._saveStatusRevision||0)+1;
+  DAL._saveStatus = status;
+  DAL.refreshSaveStatus();
+};
+DAL.refreshSaveStatus = function(){
+  var status = DAL._saveStatus || (DAL._damagedWorkspaceProtected ? 'memory' : 'saved');
   var dots = document.querySelectorAll('.save-dot');
   if(!dots.length) return;
   var texts = document.querySelectorAll('.save-status span');
@@ -914,10 +925,13 @@ DAL.setSaveStatus = function(status){
   else if(status === 'error'){ cls = 'error'; label = 'Error'; tooltip = 'Couldn\'t save on this device'; }
   else if(status === 'memory'){ cls = 'error'; label = 'Memory only'; tooltip = 'Persistent storage failed. Download a backup before closing.'; }
   else if(status === 'unsaved'){ cls = 'unsaved'; label = 'Unsaved'; tooltip = 'Not yet saved on this device'; }
-  else { cls = 'ripple'; label = 'Saved'; tooltip = 'Saved on this device'; }
+  else { cls = 'ripple'; label = 'Saved locally'; tooltip = 'Saved on this device'; }
   dots.forEach(function(dot){ dot.className = 'save-dot ' + cls; });
-  texts.forEach(function(t){ t.textContent = label; });
-  indicators.forEach(function(indicator){ indicator.title = tooltip; });
+  texts.forEach(function(t){ if(t.textContent !== label) t.textContent = label; });
+  indicators.forEach(function(indicator){
+    indicator.title = tooltip;
+    indicator.setAttribute('data-save-state',status);
+  });
   if(cls === 'ripple'){
     setTimeout(function(){ dots.forEach(function(d){ d.classList.remove('ripple'); }); }, 400);
   }
@@ -2165,7 +2179,7 @@ DAL.render = function(){
 
 DAL.afterRenderHandlers = [];
 DAL.registerAfterRender = function(handler){ if(typeof handler==='function') DAL.afterRenderHandlers.push(handler); };
-DAL.afterRender = function(){ DAL.afterRenderHandlers.slice().forEach(function(handler){ handler(); }); };
+DAL.afterRender = function(){ DAL.refreshSaveStatus(); DAL.afterRenderHandlers.slice().forEach(function(handler){ handler(); }); };
 DAL.registerAfterRender(function(){ DAL.initChartReadouts(); });
 DAL.actionHandlers = [];
 DAL.registerActionHandler = function(handler){ if(typeof handler==='function') DAL.actionHandlers.push(handler); };
@@ -2275,6 +2289,8 @@ DAL.applyViewport = function(){
   var bucket = DAL.viewportBucket(w);
 
   root.setAttribute('data-viewport', bucket);
+  if(h < 520 && w < DAL.BREAKPOINTS.medium)root.setAttribute('data-short-editor','');
+  else root.removeAttribute('data-short-editor');
   root.style.setProperty('--app-h', h + 'px');
   root.style.setProperty('--vw', w + 'px');
   // Device pixel ratio bucket lets the CSS thin hairlines on HiDPI panels.
@@ -2323,7 +2339,8 @@ DAL.keepFocusedControlVisible = function(){
   var vv = window.visualViewport;
   var top = (vv && vv.offsetTop) || 0;
   var bottom = top + ((vv && vv.height) || window.innerHeight);
-  var bounds = field.getBoundingClientRect();
+  var scroller = editable && field.closest?.('.editor-surface') || field;
+  var bounds = scroller.getBoundingClientRect();
   if(editable){
     var selection = window.getSelection();
     if(!selection || !selection.rangeCount || !field.contains(selection.focusNode)) return;
@@ -2334,8 +2351,8 @@ DAL.keepFocusedControlVisible = function(){
     var visibleTop = Math.max(top, bounds.top) + 12;
     var visibleBottom = Math.min(bottom, bounds.bottom) - 12;
     if(visibleBottom <= visibleTop) return;
-    if(rect.bottom > visibleBottom) field.scrollTop += rect.bottom - visibleBottom;
-    else if(rect.top < visibleTop) field.scrollTop -= visibleTop - rect.top;
+    if(rect.bottom > visibleBottom) scroller.scrollTop += rect.bottom - visibleBottom;
+    else if(rect.top < visibleTop) scroller.scrollTop -= visibleTop - rect.top;
     return;
   }
   if(bounds.top < top + 12 || bounds.bottom > bottom - 12){

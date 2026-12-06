@@ -1,6 +1,6 @@
 {
   "name": "draft-a-lore",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Offline-first writing app for manuscripts, story planning, and branching adventures, with work stored on the user's own device.",
   "author": "Daymien Vanhorn",

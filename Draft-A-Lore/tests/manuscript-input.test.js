@@ -7,7 +7,7 @@ const {loadWordCounters}=require('./helpers/word-counters.cjs');
 
 test('an immediate save replaces a pending save instead of serializing the workspace twice',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../src/core.js'),'utf8');
-  const start=source.indexOf('DAL.saveState = function(immediate){'),end=source.indexOf('DAL._saveChain',start);
+  const start=source.indexOf('DAL.saveState = function(immediate,'),end=source.indexOf('DAL._saveChain',start);
   let scheduled,cancelled=0,saved=0;
   const DAL={_saveTimer:null,setSaveStatus(){},_doSave(){saved++;return true;}};
   vm.runInNewContext(source.slice(start,end),{DAL,setTimeout(fn){scheduled=fn;return 42;},clearTimeout(id){assert.equal(id,42);cancelled++;scheduled=null;}});
@@ -21,7 +21,7 @@ test('typing captures formatted manuscript immediately without reparsing its HTM
   const attributes={};
   const editor={getAttribute:key=>attributes[key],setAttribute:(key,value)=>{attributes[key]=value;},innerHTML:'<p><strong>Two words</strong></p>',textContent:'Two words',parentElement:{parentElement:{querySelector:()=>footer}},addEventListener:(name,handler)=>{listeners[name]=handler;}};
   let saved=0,timer;
-  const DAL={selectedChapterId:chapter.id,state:{autosave:true},countWordsText:text=>text.trim().split(/\s+/).length,countWords:()=>{throw new Error('Unexpected HTML parse during typing');},saveState:()=>{saved++;},setSaveStatus:()=>{}};
+  const DAL={selectedChapterId:chapter.id,state:{autosave:true},countWordsText:text=>text.trim().split(/\s+/).length,countWords:()=>{throw new Error('Unexpected HTML parse during typing');},saveState:(_immediate,manuscriptInput)=>{timer=()=>{if(!manuscriptInput||DAL.state.autosave!==false)saved++;};},setSaveStatus:()=>{}};
   const source=fs.readFileSync(path.join(__dirname,'../src/story-tools.js'),'utf8');
   const core=fs.readFileSync(path.join(__dirname,'../src/core.js'),'utf8');
   loadWordCounters(DAL,{createElement(){throw Error('Unexpected HTML parse during typing');}});

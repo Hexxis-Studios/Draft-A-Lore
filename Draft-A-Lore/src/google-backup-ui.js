@@ -40,6 +40,9 @@ DAL = DAL || {};
         return '<li><div><strong>'+DAL.escapeHtml(name)+'</strong><span class="writer-muted">'+DAL.escapeHtml((Number.isFinite(date)?DAL.uiDate(date):'Unknown date')+' · '+size)+'</span></div><button class="btn" data-action="google-restore-copy" data-cloud-id="'+DAL.escapeHtml(file.id)+'"'+disabled+'>'+label('googleBackupRestore','Restore as a separate project')+'</button></li>';
       }).join('')+'</ul>';
     }
+    if(proj.sync && proj.sync.lastGoogleBackupAt){
+      panel+='<p class="writer-muted">'+label('lastGoogleBackup','Last Google backup from this copy')+' · '+DAL.escapeHtml(DAL.uiDate(proj.sync.lastGoogleBackupAt))+'</p>';
+    }
     if(cloud.busy)panel+='<p role="status" aria-live="polite">'+DAL.escapeHtml(cloud.busy)+'</p>';
     if(cloud.message)panel+='<p role="status" aria-live="polite">'+DAL.escapeHtml(cloud.message)+'</p>';
     if(active||cloud.busy)panel+='<button class="btn" data-action="google-disconnect"'+(cloud.busy==='Restoring backup…'?' disabled':'')+'>'+label('googleBackupDisconnect','Disconnect / cancel')+'</button>';
@@ -71,6 +74,10 @@ DAL = DAL || {};
         await client().upload(proj.name,new Blob([bytes],{type:'application/zip'}),proj.id);
         if(generation!==cloud.generation)return;
         cloud.message='Project snapshot uploaded. Local work is unchanged.';
+        if(DAL.state.projects[proj.id]===proj && proj.sync){
+          proj.sync.lastGoogleBackupAt=Date.now();
+          DAL.saveState();
+        }
         try{cloud.files=validFiles(await client().list());}catch(error){cloud.message='Project snapshot uploaded, but the backup list could not refresh. Refresh before uploading again. Local work is unchanged.';}
       });return true;
     }

@@ -327,7 +327,12 @@
     DAL.toast((DAL.i18n?DAL.i18n.text("ui_Packing_project_bundle__dc6e043","Preparing project ZIP…"):"Preparing project ZIP…"), 'info');
     return DAL.projectBundleBytes(proj).then(async function(data){
       if(!await DAL.download(DAL.sanitizeFilename(proj.name)+'.zip',data,'application/zip'))return false;
-      DAL.toast('Project ZIP export completed for “'+proj.name+'”. Check the saved file.','success');
+      var native=typeof window!=='undefined'&&window.Capacitor&&window.Capacitor.getPlatform&&window.Capacitor.getPlatform()==='android';
+      if(native && proj.sync && DAL.state.projects[proj.id]===proj){
+        proj.sync.lastZipBackupAt=Date.now();
+        DAL.saveState();
+      }
+      DAL.toast(native?'Project ZIP saved for “'+proj.name+'”.':'Project ZIP ready for “'+proj.name+'”. Check your downloads or choose Save file.','success');
       return true;
     }).catch(function(err){ DAL.toast('Could not save project ZIP: '+err.message, 'error'); return false; });
   };
